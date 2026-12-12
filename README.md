@@ -1,5 +1,7 @@
 # Driver Behaviour Classification with YOLOv8
 
+[![CI](https://github.com/MohandAmr/driver-behaviour-classification-yolov8/actions/workflows/ci.yml/badge.svg)](https://github.com/MohandAmr/driver-behaviour-classification-yolov8/actions/workflows/ci.yml)
+
 Classifies what a driver is doing from an in-car camera image into **10 behaviours**, including drowsiness, phone distraction and mirror checks, using a fine-tuned **YOLOv8 classification** model in PyTorch.
 
 **Graduation project.** B.Sc. in Computers and Artificial Intelligence, Faculty of Computers and Artificial Intelligence, Cairo University (2024). **Grade: A+**
@@ -58,6 +60,28 @@ Runs on the held-out test drivers and writes to `reports/`:
 
 Works on an image, a folder, a video file or a webcam. For video, class probabilities are averaged over the last few frames so the label does not flicker. An **alert** is shown only when an unsafe behaviour lasts longer than a set time (2 s by default), so a quick glance does not trigger it.
 
+### 5. Serving ([`src/driver_behaviour/api.py`](src/driver_behaviour/api.py))
+
+A **FastAPI** service wraps the trained model and runs in **Docker**:
+
+| Method | Path | Returns |
+|---|---|---|
+| `GET` | `/health` | service status and whether a model is loaded |
+| `GET` | `/classes` | the 10 classes and which ones are unsafe |
+| `POST` | `/predict` | upload an image, get the behaviour, its confidence, the top 3 and the inference time |
+
+The model loads once, on the first request. Uploads over 10 MB get `413`, files that are not images get `400`, and requests before a model is loaded get `503` instead of crashing. Interactive docs are at `/docs`.
+
+```bash
+docker build -t driver-behaviour-api .
+docker run -p 8000:8000 -v "$(pwd)/runs/train/driver_behaviour/weights:/models" driver-behaviour-api
+curl -F "file=@frame.jpg" http://localhost:8000/predict
+```
+
+Without Docker: `uvicorn driver_behaviour.api:app --app-dir src --port 8000`, with `MODEL_WEIGHTS` pointing at `best.pt`.
+
+**GitHub Actions** runs the unit tests on every push, then builds the Docker image, starts the container and checks its endpoints.
+
 ## Quick start
 
 ```bash
@@ -95,9 +119,22 @@ No local GPU? Upload the repo to Google Colab, select a GPU runtime and run the 
 pytest -q
 ```
 
-The tests cover the class mapping, the driver-level split (no leakage, reproducible, stratified) and the metrics code.
+The tests cover the class mapping, the driver-level split (no leakage, reproducible, stratified), the metrics code and every API endpoint, including its error cases. The API tests use a stand-in model, so they need neither PyTorch nor trained weights (`pip install -r requirements-test.txt` is enough).
 
 ## Results
+
+### Speed
+
+Measured with [`scripts/benchmark.py`](scripts/benchmark.py): a 640×480 camera frame through the full predict call (resize, normalise, forward pass) at 224 px, 200 runs after 20 warm-up runs, on an AMD Ryzen 5 3600 CPU with no GPU.
+
+| Model | Mean time per frame | p95 | Throughput |
+|---|---|---|---|
+| YOLOv8n-cls | 12.8 ms | 15.3 ms | 78 FPS |
+| YOLOv8s-cls (default) | 17.4 ms | 19.2 ms | 57 FPS |
+
+Both are well above a 30 FPS camera, so real-time use needs no GPU. These runs use the ImageNet checkpoints with their 1000-class head; a fine-tuned 10-class model is slightly faster (11.5 ms vs 12.8 ms for YOLOv8n-cls).
+
+### Accuracy
 
 _To be added after training: test accuracy, macro F1, the per-class table, the confusion matrix and the failure case grid from `reports/`._
 
@@ -109,12 +146,17 @@ src/driver_behaviour/
     classes.py               the 10 classes and which ones are unsafe
     data.py                  collecting, mapping, leakage-free splitting, writing the layout
     metrics.py               per-class metrics, confusion matrix, failure grid
+    service.py               loads a checkpoint once and classifies single images
+    api.py                   FastAPI service: /health, /classes, /predict
 scripts/
     prepare_data.py          build data/processed from the raw sources
     train.py                 fine-tune YOLOv8-cls
     evaluate.py              test-set report with failure analysis
     predict.py               image / folder / video / webcam inference with alerts
-tests/                       pytest unit tests
+    benchmark.py             per-frame inference speed
+tests/                       pytest unit tests (data, metrics, API)
+Dockerfile                   CPU image serving the API
+.github/workflows/ci.yml     tests, then Docker build and container smoke test
 ```
 
 ## Author
