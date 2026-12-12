@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Data and training outputs (too large for git)
+data/raw/
+data/processed/
+runs/
+reports/
+*.pt
+*.mp4

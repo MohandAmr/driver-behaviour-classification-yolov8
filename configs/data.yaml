@@ -1,0 +1,49 @@
+# Which raw datasets to use and how their folders map onto the 10 classes.
+# Paths are relative to the repository root.
+
+classes:
+  - safe_driving
+  - texting
+  - phone_call
+  - drinking
+  - operating_radio
+  - reaching_behind
+  - hair_and_makeup
+  - talking_to_passenger
+  - drowsy
+  - checking_mirror
+
+sources:
+  # State Farm Distracted Driver Detection (Kaggle). Its CSV says which driver
+  # is in each photo, so the split keeps every driver in a single split.
+  - name: statefarm
+    root: data/raw/state-farm/imgs/train
+    groups_csv: data/raw/state-farm/driver_imgs_list.csv
+    img_column: img
+    group_column: subject
+    map:
+      c0: safe_driving
+      c1: texting          # right hand
+      c3: texting          # left hand
+      c2: phone_call       # right hand
+      c4: phone_call       # left hand
+      c5: operating_radio
+      c6: drinking
+      c7: reaching_behind
+      c8: hair_and_makeup
+      c9: talking_to_passenger
+
+  # Drowsiness images (closed eyes, yawning). Any dataset with one folder per
+  # state works; point root at it and list the folders that mean "drowsy".
+  - name: drowsiness
+    root: data/raw/drowsiness
+    map:
+      closed_eyes: drowsy
+      yawn: drowsy
+
+  # Mirror checks: frames captured from in-car video where the driver glances
+  # at a mirror, saved into one folder.
+  - name: mirror
+    root: data/raw/mirror_checks
+    map:
+      mirror: checking_mirror
